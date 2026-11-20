@@ -2,17 +2,17 @@ import SwiftUI
 
 /// Version of the module contract. Bump it only on breaking changes and keep
 /// `CONTRACT_VERSION` at the repository root in sync (a test checks this).
-/// Every module declares the contract it was written for in `vulyk-module.json`;
+/// Every module declares the contract it was written for in `pocket-module.json`;
 /// the hub tooling refuses to build a module with a different version.
-public enum VulykContract {
+public enum PocketContract {
     public static let version = 1
 }
 
-/// The single entry point of a module embedded into the Vulyk hub.
+/// The single entry point of a module embedded into the Pocket hub.
 ///
 /// A module is a Swift package in its own repository. Its library product exposes
 /// exactly one type conforming to `HubModule`; the hub discovers it through
-/// `vulyk-module.json` (`entry` field) and never touches anything else in the module.
+/// `pocket-module.json` (`entry` field) and never touches anything else in the module.
 ///
 /// ```swift
 /// public enum NotesModule: HubModule {

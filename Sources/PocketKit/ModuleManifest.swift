@@ -3,7 +3,7 @@ import SwiftUI
 /// Runtime description of a module: everything the hub needs to list and open it.
 ///
 /// Build-time facts (module id, entry type, required system permissions) live in
-/// `vulyk-module.json`, because the hub tooling needs them before compiling.
+/// `pocket-module.json`, because the hub tooling needs them before compiling.
 public struct ModuleManifest: Sendable {
     /// Localized display name shown in the hub list and navigation bar.
     public var name: String
@@ -50,7 +50,7 @@ public enum ModulePresentation: Sendable {
     case fullScreen
 }
 
-/// System permissions a module may need. Declared in `vulyk-module.json`
+/// System permissions a module may need. Declared in `pocket-module.json`
 /// (`permissions` array, raw values below) so the hub can add the matching
 /// usage descriptions to its Info.plist. Requesting the permission at runtime is
 /// the module's job (except notifications, see `ModuleNotifier`).

@@ -9,7 +9,7 @@ import Observation
 @MainActor
 @Observable
 public final class ModuleContext {
-    /// Stable module id from `vulyk-module.json` (e.g. `"demo"`).
+    /// Stable module id from `pocket-module.json` (e.g. `"demo"`).
     public let moduleID: String
 
     /// Per-module preferences (separate `UserDefaults` suite). Use with
@@ -79,12 +79,12 @@ public final class ModuleContext {
 public extension ModuleContext {
     /// Name of the per-module `UserDefaults` suite.
     nonisolated static func defaultsSuiteName(for moduleID: String) -> String {
-        "vulyk.module.\(moduleID)"
+        "pocket.module.\(moduleID)"
     }
 
     /// In-memory-ish context for SwiftUI previews and unit tests.
     static func preview(moduleID: String = "preview") -> ModuleContext {
-        let suite = "vulyk.preview.\(moduleID)"
+        let suite = "pocket.preview.\(moduleID)"
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
         return ModuleContext(moduleID: moduleID, defaults: defaults, storageDirectory: directory)

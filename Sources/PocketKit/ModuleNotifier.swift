@@ -11,7 +11,7 @@ import UserNotifications
 /// shared by every module in the hub: schedule a rolling window, not months ahead.
 public struct ModuleNotifier: Sendable {
     /// `userInfo` key holding the module id of a notification.
-    public static let moduleKey = "vulyk.module"
+    public static let moduleKey = "pocket.module"
 
     public enum Trigger: Sendable, Equatable {
         /// Fire once after the given number of seconds (minimum 1).

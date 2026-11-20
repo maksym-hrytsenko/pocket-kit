@@ -1,13 +1,13 @@
 import Foundation
 import Testing
-@testable import VulykKit
+@testable import PocketKit
 
-@Suite struct VulykKitTests {
+@Suite struct PocketKitTests {
     @Test func contractVersionMatchesRepositoryFile() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let text = try String(contentsOf: root.appendingPathComponent("CONTRACT_VERSION"), encoding: .utf8)
-        #expect(Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) == VulykContract.version)
+        #expect(Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) == PocketContract.version)
     }
 
     @Test func notifierScopesIdentifiers() {
@@ -19,7 +19,7 @@ import Testing
     }
 
     @Test func settingsRegisterDefaults() throws {
-        let suite = "vulyk.tests.\(UUID().uuidString)"
+        let suite = "pocket.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
@@ -48,7 +48,7 @@ import Testing
     }
 
     @Test func permissionRawValuesAreStable() {
-        // Raw values are used in vulyk-module.json and by tools/vulyk.py in the hub.
+        // Raw values are used in pocket-module.json and by tools/pocket.py in the hub.
         #expect(ModulePermission(rawValue: "notifications") == .notifications)
         #expect(ModulePermission(rawValue: "photosAdd") == .photosAdd)
         #expect(ModulePermission.allCases.count == 14)
