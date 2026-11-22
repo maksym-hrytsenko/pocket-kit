@@ -53,4 +53,42 @@ import Testing
         #expect(ModulePermission(rawValue: "photosAdd") == .photosAdd)
         #expect(ModulePermission.allCases.count == 14)
     }
+
+    @Test func categoriesAndActionsAreScopedToModule() {
+        let notifier = ModuleNotifier(moduleID: "twenty")
+        let category = NotificationCategory(id: "break", actions: [
+            NotificationAction(id: "done", title: "Done"),
+            NotificationAction(id: "start", title: "Start", opensApp: true),
+        ])
+        let made = NotificationCategoryRegistry.makeCategory(category, notifier: notifier)
+        #expect(made.identifier == "twenty.break")
+        #expect(made.actions.map(\.identifier) == ["twenty.done", "twenty.start"])
+        #expect(made.actions[1].options.contains(.foreground))
+        #expect(!made.actions[0].options.contains(.foreground))
+    }
+
+    @Test func stringPayloadDropsNonStrings() {
+        let payload = ModuleNotifier.stringPayload(["a": "1", "b": 2, 3: "c"])
+        #expect(payload == ["a": "1"])
+    }
+
+    @MainActor @Test func notificationResponsesAreBufferedUntilHandlerIsSet() {
+        let context = ModuleContext.preview(moduleID: "buffer")
+        context.deliverNotificationTap(["n": "1"])
+        context.deliverNotificationTap(["n": "2"])
+        var received: [String] = []
+        context.onNotificationTap { received.append($0["n"] ?? "") }
+        context.deliverNotificationTap(["n": "3"])
+        #expect(received == ["1", "2", "3"])
+    }
+
+    @MainActor @Test func refreshRunsRegisteredHandler() async {
+        let context = ModuleContext.preview(moduleID: "refresh")
+        await context.performRefresh() // no handler: no-op
+        var count = 0
+        context.onRefresh { count += 1 }
+        await context.performRefresh()
+        await context.performRefresh()
+        #expect(count == 2)
+    }
 }

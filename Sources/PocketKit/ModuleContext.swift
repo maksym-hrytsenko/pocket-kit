@@ -26,7 +26,8 @@ public final class ModuleContext {
     @ObservationIgnored private let exitHandler: @MainActor () -> Void
     @ObservationIgnored private let settingsHandler: @MainActor () -> Void
     @ObservationIgnored private var notificationHandler: (@MainActor ([String: String]) -> Void)?
-    @ObservationIgnored private var pendingNotificationPayload: [String: String]?
+    @ObservationIgnored private var pendingNotificationPayloads: [[String: String]] = []
+    @ObservationIgnored private var refreshHandler: (@MainActor () async -> Void)?
 
     public init(
         moduleID: String,
@@ -55,24 +56,38 @@ public final class ModuleContext {
         return storageDirectory
     }
 
-    /// Registers a handler for taps on this module's notifications. The `userInfo`
-    /// passed to `ModuleNotifier.schedule` is delivered here. If a notification was
-    /// tapped before the handler was set (cold start), it is delivered immediately.
+    /// Registers a handler for responses to this module's notifications: a tap or an
+    /// action button. The `userInfo` passed to `ModuleNotifier.schedule` is delivered
+    /// here; for an action button the payload also holds `ModuleNotifier.actionKey`.
+    /// A plain tap opens the module first; an action does not. Responses that arrive
+    /// before the handler is set (cold start) are delivered as soon as it is set.
     public func onNotificationTap(_ handler: @escaping @MainActor ([String: String]) -> Void) {
         notificationHandler = handler
-        if let payload = pendingNotificationPayload {
-            pendingNotificationPayload = nil
-            handler(payload)
-        }
+        let pending = pendingNotificationPayloads
+        pendingNotificationPayloads = []
+        pending.forEach(handler)
     }
 
-    /// Called by the hub when the user taps one of this module's notifications.
+    /// Called by the hub when the user responds to one of this module's notifications.
     public func deliverNotificationTap(_ payload: [String: String]) {
         if let handler = notificationHandler {
             handler(payload)
         } else {
-            pendingNotificationPayload = payload
+            pendingNotificationPayloads.append(payload)
         }
+    }
+
+    /// Registers work that keeps the module up to date while it is not on screen,
+    /// such as topping up its rolling window of notifications. The hub runs it every
+    /// time the app becomes active and during opportunistic background refreshes
+    /// (iOS decides when, so treat those as a bonus). Set it in `HubModule.didLaunch`.
+    public func onRefresh(_ handler: @escaping @MainActor () async -> Void) {
+        refreshHandler = handler
+    }
+
+    /// Called by the hub; runs the handler set with `onRefresh`, if any.
+    public func performRefresh() async {
+        await refreshHandler?()
     }
 }
 

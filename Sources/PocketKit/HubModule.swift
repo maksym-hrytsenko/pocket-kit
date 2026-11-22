@@ -46,4 +46,14 @@ public protocol HubModule {
     /// offer a way back via `context.exitToHub()`.
     @ViewBuilder
     static func makeRootView(context: ModuleContext) -> RootView
+
+    /// Called once per app launch for every module, before any of them is opened,
+    /// including background launches (notification actions, background refresh).
+    /// Use it to register `context.onRefresh` and `context.onNotificationTap` handlers
+    /// that must work without the module's screen. Optional; keep it fast.
+    static func didLaunch(context: ModuleContext)
+}
+
+public extension HubModule {
+    static func didLaunch(context: ModuleContext) {}
 }
