@@ -30,14 +30,28 @@ public struct ModuleManifest: Sendable {
     }
 }
 
-/// SF Symbol on a tinted rounded square, drawn by the hub.
-public struct ModuleIcon: Sendable {
+/// The module's icon on the hub home screen: either an image from the module's
+/// bundle (its former home-screen app icon, square, without rounded corners: the
+/// hub applies the iOS mask) or an SF Symbol on a tinted rounded square.
+public struct ModuleIcon: @unchecked Sendable {
+    /// Fallback symbol, also used where an image is not available.
     public var symbol: String
     public var tint: Color
+    /// Image name in `imageBundle` (asset catalog or loose PNG).
+    public var imageName: String?
+    public var imageBundle: Bundle?
 
     public init(symbol: String, tint: Color) {
         self.symbol = symbol
         self.tint = tint
+    }
+
+    /// Icon drawn from an image in the module bundle, e.g. `ModuleIcon(image: "AppIcon", bundle: .module, symbol: "eye", tint: .teal)`.
+    public init(image name: String, bundle: Bundle, symbol: String, tint: Color) {
+        self.symbol = symbol
+        self.tint = tint
+        self.imageName = name
+        self.imageBundle = bundle
     }
 }
 
