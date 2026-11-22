@@ -28,6 +28,8 @@ public final class ModuleContext {
     @ObservationIgnored private var notificationHandler: (@MainActor ([String: String]) -> Void)?
     @ObservationIgnored private var pendingNotificationPayloads: [[String: String]] = []
     @ObservationIgnored private var refreshHandler: (@MainActor () async -> Void)?
+    @ObservationIgnored private var openFileHandler: (@MainActor (URL) -> Void)?
+    @ObservationIgnored private var pendingFiles: [URL] = []
 
     public init(
         moduleID: String,
@@ -88,6 +90,26 @@ public final class ModuleContext {
     /// Called by the hub; runs the handler set with `onRefresh`, if any.
     public func performRefresh() async {
         await refreshHandler?()
+    }
+
+    /// Registers a handler for files the user opens in Pocket (AirDrop, Files, "Open in…")
+    /// whose extension the module declares in `documentTypes` of `pocket-module.json`.
+    /// The hub opens the module first. Files that arrive before the handler is set
+    /// are delivered as soon as it is set. The URL may be security-scoped.
+    public func onOpenFile(_ handler: @escaping @MainActor (URL) -> Void) {
+        openFileHandler = handler
+        let pending = pendingFiles
+        pendingFiles = []
+        pending.forEach(handler)
+    }
+
+    /// Called by the hub when a file for this module is opened.
+    public func deliverOpenFile(_ url: URL) {
+        if let handler = openFileHandler {
+            handler(url)
+        } else {
+            pendingFiles.append(url)
+        }
     }
 }
 

@@ -91,4 +91,13 @@ import Testing
         await context.performRefresh()
         #expect(count == 2)
     }
+
+    @MainActor @Test func openedFilesAreBufferedUntilHandlerIsSet() {
+        let context = ModuleContext.preview(moduleID: "files")
+        let url = URL(fileURLWithPath: "/tmp/a.puzzlemate")
+        context.deliverOpenFile(url)
+        var received: [URL] = []
+        context.onOpenFile { received.append($0) }
+        #expect(received == [url])
+    }
 }
