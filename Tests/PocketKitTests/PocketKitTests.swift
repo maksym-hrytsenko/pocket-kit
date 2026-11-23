@@ -100,4 +100,67 @@ import Testing
         context.onOpenFile { received.append($0) }
         #expect(received == [url])
     }
+
+    @Test func linksRoundTrip() throws {
+        let link = ModuleLink(moduleID: "lexi-reader", route: "/book/aesop/")
+        #expect(link.route == "book/aesop")
+        #expect(link.url.absoluteString == "pockethub://lexi-reader/book/aesop")
+        #expect(ModuleLink(url: link.url) == link)
+        #expect(ModuleLink(string: "pockethub://twenty")?.route == "")
+        #expect(ModuleLink(string: "POCKETHUB://Twenty/break")?.moduleID == "twenty")
+        #expect(ModuleLink(url: URL(fileURLWithPath: "/tmp/a.lexibook")) == nil)
+        #expect(ModuleLink(string: "https://example.com/x") == nil)
+        #expect(ModuleLink(moduleID: "twenty").url.absoluteString == "pockethub://twenty")
+    }
+
+    @Test func notificationContentIsBrandedAndGroupedByModule() throws {
+        let notifier = ModuleNotifier(moduleID: "twenty", moduleName: "20·20·20")
+        let content = notifier.makeContent(title: "Eye break", body: "Look 6 m away",
+                                           route: "break", userInfo: ["kind": "eye"], category: "break")
+        #expect(content.title == "20·20·20")
+        #expect(content.subtitle == "Eye break")
+        #expect(content.body == "Look 6 m away")
+        #expect(content.threadIdentifier == "twenty")
+        #expect(content.categoryIdentifier == "twenty.break")
+        let payload = ModuleNotifier.stringPayload(content.userInfo)
+        #expect(payload[ModuleNotifier.moduleKey] == "twenty")
+        #expect(payload[ModuleNotifier.linkKey] == "pockethub://twenty/break")
+        #expect(payload["kind"] == "eye")
+    }
+
+    @Test func notificationWithoutRouteLinksToModuleRoot() {
+        let notifier = ModuleNotifier(moduleID: "demo")
+        let content = notifier.makeContent(title: "", body: "Hi", route: nil, userInfo: [:], category: nil)
+        #expect(content.title == "demo") // falls back to the id when the hub gave no name
+        #expect(content.subtitle.isEmpty)
+        #expect(ModuleNotifier.stringPayload(content.userInfo)[ModuleNotifier.linkKey] == "pockethub://demo")
+    }
+
+    @Test func iconAttachmentNeedsAnExistingFile() throws {
+        #expect(ModuleNotifier(moduleID: "a").makeIconAttachment() == nil)
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("missing-\(UUID()).png")
+        #expect(ModuleNotifier(moduleID: "a", iconFileURL: missing).makeIconAttachment() == nil)
+    }
+
+    @MainActor @Test func contextPassesNameAndIconToNotifier() {
+        let icon = URL(fileURLWithPath: "/tmp/icon.png")
+        let context = ModuleContext(moduleID: "twenty", defaults: .standard,
+                                    storageDirectory: URL(fileURLWithPath: "/tmp/x"),
+                                    moduleName: "20·20·20", iconFileURL: icon)
+        #expect(context.moduleName == "20·20·20")
+        #expect(context.notifier.moduleName == "20·20·20")
+        #expect(context.notifier.iconFileURL == icon)
+        #expect(context.link(to: "history").absoluteString == "pockethub://twenty/history")
+    }
+
+    @MainActor @Test func latestRouteIsBufferedUntilHandlerIsSet() {
+        let context = ModuleContext.preview(moduleID: "routes")
+        context.deliverRoute("history")
+        context.deliverRoute("break")
+        var received: [String] = []
+        context.onOpenRoute { received.append($0) }
+        #expect(received == ["break"])
+        context.deliverRoute("")
+        #expect(received == ["break", ""])
+    }
 }

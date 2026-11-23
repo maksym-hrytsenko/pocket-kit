@@ -10,7 +10,8 @@
 | `ModuleSetting` | Декларативні налаштування, які хаб сам малює на екрані налаштувань модуля |
 | `ModulePermission` | Системні дозволи (значення для `permissions` у `pocket-module.json`) |
 | `ModuleContext` | Сервіси від хабу: власний `UserDefaults`, тека для файлів, сповіщення, вихід у хаб |
-| `ModuleNotifier` | Локальні сповіщення з ізоляцією за id модуля |
+| `ModuleNotifier` | Єдиний спосіб надіслати сповіщення: ізоляція за id модуля, назва застосунку в заголовку, іконка-вкладення, група за застосунком, посилання на екран (`route`) |
+| `ModuleLink` | Глибоке посилання `pockethub://<id>/<route>`; модуль отримує `route` через `ModuleContext.onOpenRoute` |
 | `PocketContract.version` | Версія контракту (дублюється у файлі `CONTRACT_VERSION`) |
 
 Повний опис контракту й архітектури — у [docs/ARCHITECTURE.md хабу](https://github.com/maksym-hrytsenko/pocket/blob/main/docs/ARCHITECTURE.md).

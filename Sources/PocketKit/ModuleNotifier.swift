@@ -1,11 +1,18 @@
 import Foundation
 import UserNotifications
 
-/// Local notifications scoped to one module.
+/// Local notifications scoped to one module: the single way a module notifies the user.
 ///
 /// Identifiers passed in are short module-local ids ("daily", "break-3"); the
-/// notifier prefixes them with the module id, tags each request so the hub can
-/// open the right module on tap, and only ever cancels the module's own requests.
+/// notifier prefixes them with the module id and only ever cancels the module's
+/// own requests. Every notification is branded and routed the same way, so modules
+/// never build this themselves:
+/// - the title is the module's name and the module's own title becomes the subtitle
+///   (iOS always shows the hub's icon and name in the header, see docs/ARCHITECTURE.md);
+/// - the module's icon is attached as the notification thumbnail when the hub provides it;
+/// - all notifications of a module form one group (`threadIdentifier` = module id);
+/// - the payload carries the module id and a `ModuleLink`, so a tap opens the module
+///   at `route`, whether the hub was closed or showing another module.
 ///
 /// iOS keeps at most 64 pending local notifications per app, and that budget is
 /// shared by every module in the hub: schedule a rolling window, not months ahead.
@@ -13,9 +20,15 @@ public struct ModuleNotifier: Sendable {
     /// `userInfo` key holding the module id of a notification.
     public static let moduleKey = "pocket.module"
 
+    /// `userInfo` key holding the deep link (`ModuleLink.url`) a tap opens.
+    public static let linkKey = "pocket.link"
+
     /// Payload key with the module-local id of the action button the user pressed.
     /// Absent for a plain tap on the notification.
     public static let actionKey = "pocket.action"
+
+    /// Identifier of the icon attachment.
+    static let iconAttachmentID = "pocket.icon"
 
     public enum Trigger: Sendable, Equatable {
         /// Fire once after the given number of seconds (minimum 1).
@@ -25,9 +38,15 @@ public struct ModuleNotifier: Sendable {
     }
 
     public let moduleID: String
+    /// Display name shown as the title of every notification of this module.
+    public let moduleName: String
+    /// PNG of the module's icon rendered by the hub; attached to each notification.
+    public let iconFileURL: URL?
 
-    public init(moduleID: String) {
+    public init(moduleID: String, moduleName: String? = nil, iconFileURL: URL? = nil) {
         self.moduleID = moduleID
+        self.moduleName = moduleName ?? moduleID
+        self.iconFileURL = iconFileURL
     }
 
     /// Full identifier used in `UNUserNotificationCenter`.
@@ -42,6 +61,11 @@ public struct ModuleNotifier: Sendable {
         return String(qualifiedID.dropFirst(prefix.count))
     }
 
+    /// Deep link to a screen of this module (`route` is module-local, "" = first screen).
+    public func link(to route: String = "") -> ModuleLink {
+        ModuleLink(moduleID: moduleID, route: route)
+    }
+
     /// Asks for alert/sound/badge permission (shared by the whole hub). Returns whether it is granted.
     @discardableResult
     public func requestAuthorization() async -> Bool {
@@ -53,6 +77,37 @@ public struct ModuleNotifier: Sendable {
     }
 
     /// Schedules (or replaces) a notification with a module-local id.
+    ///
+    /// - Parameters:
+    ///   - title: What happened, e.g. "Time for an eye break". Shown under the module name.
+    ///   - route: Screen to open on tap, delivered to `ModuleContext.onOpenRoute`;
+    ///     nil opens the module's first screen.
+    ///   - userInfo: Extra data delivered to `ModuleContext.onNotificationTap`.
+    ///   - category: Module-local category id (action buttons), see `setCategories`.
+    public func schedule(
+        id localID: String,
+        title: String,
+        body: String,
+        trigger: Trigger,
+        route: String? = nil,
+        userInfo: [String: String] = [:],
+        category: String? = nil
+    ) async throws {
+        let content = makeContent(title: title, body: body, route: route, userInfo: userInfo, category: category)
+        if let attachment = makeIconAttachment() {
+            content.attachments = [attachment]
+        }
+        let request = UNNotificationRequest(
+            identifier: qualifiedID(localID),
+            content: content,
+            trigger: Self.makeTrigger(trigger)
+        )
+        try await UNUserNotificationCenter.current().add(request)
+    }
+
+    /// Earlier form with per-module sub-threads. Notifications are now grouped by
+    /// module only, so `thread` is ignored.
+    @available(*, deprecated, message: "Notifications are grouped by module; drop `thread` and pass `route`.")
     public func schedule(
         id localID: String,
         title: String,
@@ -60,26 +115,52 @@ public struct ModuleNotifier: Sendable {
         trigger: Trigger,
         userInfo: [String: String] = [:],
         category: String? = nil,
-        thread: String? = nil
+        thread: String?
     ) async throws {
+        try await schedule(id: localID, title: title, body: body, trigger: trigger,
+                           route: nil, userInfo: userInfo, category: category)
+    }
+
+    /// The branded content of a notification, without the icon attachment.
+    func makeContent(
+        title: String,
+        body: String,
+        route: String?,
+        userInfo: [String: String],
+        category: String?
+    ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = title
+        content.title = moduleName
+        if !title.isEmpty, title != moduleName {
+            content.subtitle = title
+        }
         content.body = body
         content.sound = .default
-        content.threadIdentifier = thread.map(qualifiedID) ?? moduleID
+        content.threadIdentifier = moduleID
+        content.targetContentIdentifier = moduleID
         if let category {
             content.categoryIdentifier = qualifiedID(category)
         }
         var info: [String: String] = userInfo
         info[Self.moduleKey] = moduleID
+        info[Self.linkKey] = link(to: route ?? "").url.absoluteString
         content.userInfo = info
+        return content
+    }
 
-        let request = UNNotificationRequest(
-            identifier: qualifiedID(localID),
-            content: content,
-            trigger: Self.makeTrigger(trigger)
-        )
-        try await UNUserNotificationCenter.current().add(request)
+    /// iOS moves an attachment's file into its own store, so each notification
+    /// gets a fresh temporary copy of the icon. Nil when the hub has no icon file.
+    func makeIconAttachment() -> UNNotificationAttachment? {
+        guard let iconFileURL, FileManager.default.fileExists(atPath: iconFileURL.path) else { return nil }
+        let copy = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pocket-icon-\(moduleID)-\(UUID().uuidString).png")
+        do {
+            try FileManager.default.copyItem(at: iconFileURL, to: copy)
+            return try UNNotificationAttachment(identifier: Self.iconAttachmentID, url: copy, options: nil)
+        } catch {
+            try? FileManager.default.removeItem(at: copy)
+            return nil
+        }
     }
 
     public func cancel(ids localIDs: [String]) {

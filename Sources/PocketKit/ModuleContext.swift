@@ -20,7 +20,10 @@ public final class ModuleContext {
     /// Per-module directory for files (Application Support/Modules/<id>), created on first access.
     @ObservationIgnored public let storageDirectory: URL
 
-    /// Local notifications scoped to this module.
+    /// Localized display name of the module (from its manifest), as the hub shows it.
+    public let moduleName: String
+
+    /// Local notifications scoped to this module and branded with its name and icon.
     @ObservationIgnored public let notifier: ModuleNotifier
 
     @ObservationIgnored private let exitHandler: @MainActor () -> Void
@@ -28,6 +31,8 @@ public final class ModuleContext {
     @ObservationIgnored private var notificationHandler: (@MainActor ([String: String]) -> Void)?
     @ObservationIgnored private var pendingNotificationPayloads: [[String: String]] = []
     @ObservationIgnored private var refreshHandler: (@MainActor () async -> Void)?
+    @ObservationIgnored private var routeHandler: (@MainActor (String) -> Void)?
+    @ObservationIgnored private var pendingRoutes: [String] = []
     @ObservationIgnored private var openFileHandler: (@MainActor (URL) -> Void)?
     @ObservationIgnored private var pendingFiles: [URL] = []
 
@@ -35,13 +40,16 @@ public final class ModuleContext {
         moduleID: String,
         defaults: UserDefaults,
         storageDirectory: URL,
+        moduleName: String? = nil,
+        iconFileURL: URL? = nil,
         exitToHub: @escaping @MainActor () -> Void = {},
         showSettings: @escaping @MainActor () -> Void = {}
     ) {
         self.moduleID = moduleID
         self.defaults = defaults
         self.storageDirectory = storageDirectory
-        self.notifier = ModuleNotifier(moduleID: moduleID)
+        self.moduleName = moduleName ?? moduleID
+        self.notifier = ModuleNotifier(moduleID: moduleID, moduleName: moduleName, iconFileURL: iconFileURL)
         self.exitHandler = exitToHub
         self.settingsHandler = showSettings
     }
@@ -77,6 +85,33 @@ public final class ModuleContext {
         } else {
             pendingNotificationPayloads.append(payload)
         }
+    }
+
+    /// Registers a handler for deep links into this module: the `route` of a tapped
+    /// notification (`ModuleNotifier.schedule(route:)`) or of a `pockethub://<id>/<route>`
+    /// URL. The hub has already opened the module; show the screen the route names
+    /// ("" means the first screen). On a tap it runs after `onNotificationTap`.
+    /// Routes that arrive before the handler is set (cold start) are delivered as
+    /// soon as it is set, the latest one only.
+    public func onOpenRoute(_ handler: @escaping @MainActor (String) -> Void) {
+        routeHandler = handler
+        let pending = pendingRoutes.last
+        pendingRoutes = []
+        if let pending { handler(pending) }
+    }
+
+    /// Called by the hub when a deep link into this module is opened.
+    public func deliverRoute(_ route: String) {
+        if let handler = routeHandler {
+            handler(route)
+        } else {
+            pendingRoutes.append(route)
+        }
+    }
+
+    /// Deep link to a screen of this module, e.g. for a share sheet or a shortcut.
+    public func link(to route: String = "") -> URL {
+        notifier.link(to: route).url
     }
 
     /// Registers work that keeps the module up to date while it is not on screen,
