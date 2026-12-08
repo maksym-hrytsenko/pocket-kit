@@ -51,7 +51,7 @@ import Testing
         // Raw values are used in pocket-module.json and by tools/pocket.py in the hub.
         #expect(ModulePermission(rawValue: "notifications") == .notifications)
         #expect(ModulePermission(rawValue: "photosAdd") == .photosAdd)
-        #expect(ModulePermission.allCases.count == 14)
+        #expect(ModulePermission.allCases.count == 15)
     }
 
     @Test func categoriesAndActionsAreScopedToModule() {

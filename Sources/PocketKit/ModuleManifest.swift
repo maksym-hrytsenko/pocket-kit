@@ -83,4 +83,5 @@ public enum ModulePermission: String, CaseIterable, Sendable, Codable {
     case speech
     case faceID
     case bluetooth
+    case localNetwork
 }
